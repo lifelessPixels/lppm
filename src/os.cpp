@@ -1,25 +1,29 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <system_error>
 
 #include <lppm/cli.h>
 #include <lppm/os.h>
 
-#if defined(__linux__)
-#include <linux/limits.h>
+#if defined(__linux__) || (defined(__APPLE__) && defined(__MACH__))
 #include <pwd.h>
 #include <sys/types.h>
 #include <unistd.h>
 #endif
 
+#if defined(__linux__)
+#include <linux/limits.h>
+#endif
+
 namespace lppm {
 
-#if defined(__linux__)
+#if defined(__linux__) || (defined(__APPLE__) && defined(__MACH__))
 std::string os::get_user_directory() {
     // try to fetch home directory from $HOME environment variable
     const char* home_directory = getenv("HOME");
-    if (home_directory != nullptr)
+    if (home_directory != nullptr && *home_directory != '\0')
         return home_directory;
 
     // if $HOME is not available, fetch it directly from /etc/passwd
@@ -28,8 +32,7 @@ std::string os::get_user_directory() {
         return user_passwd->pw_dir;
 
     // if no directory is available, return current working directory
-    char buffer[2 * PATH_MAX] {};
-    return getcwd(buffer, 2 * PATH_MAX);
+    return get_working_directory();
 }
 
 std::string os::get_lppm_config_directory() {
@@ -39,8 +42,12 @@ std::string os::get_lppm_config_directory() {
     if (config_directory != nullptr && strlen(config_directory) != 0)
         return std::filesystem::path { config_directory } / "lppm";
 
-    // otherwise, use .lppm directory in user's home dir
+    // otherwise, use native config directory
+#if defined(__linux)
     return std::filesystem::path { get_user_directory() } / ".config" / "lppm";
+#elif defined(__APPLE__) && defined(__MACH__)
+    return (std::filesystem::path { get_user_directory() } / "Library" / "Application Support" / "lppm").string();
+#endif
 }
 #endif
 
